@@ -21,7 +21,7 @@ This is an early prototype for testing, not a finished mod.
 ### 1. Get the code
 
 ```bash
-git clone https://github.com/<owner>/torrent-mc.git
+git clone https://github.com/maniic/torrent-mc.git
 cd torrent-mc
 ```
 
