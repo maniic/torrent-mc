@@ -1,0 +1,24 @@
+[project]
+name = "torrent-mc"
+version = "0.1.0"
+description = "Torrent: a voice companion for Minecraft, built on EESI's Nur"
+requires-python = ">=3.10"
+dependencies = [
+    "eesi-sdk[audio] @ git+https://github.com/eesi-ai/eesi-sdk-python",
+    "nbtlib>=2.0",
+    "aiohttp>=3.9",
+    "pynput>=1.7",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["torrent"]
+
+[tool.setuptools.package-data]
+torrent = ["overlay.html"]

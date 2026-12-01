@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Torrent · debug overlay</title>
+<style>
+  :root { --bg:#14161a; --panel:#1d2026; --line:#2c3038; --text:#e6e6e6; --dim:#8a919c; --ok:#5fb878; --warn:#e0a84a; --bad:#e06464; --acc:#7aa7ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  header { display:flex; align-items:center; gap:12px; padding:10px 14px; border-bottom:1px solid var(--line); }
+  header h1 { font-size:15px; margin:0; font-weight:600; }
+  .pill { padding:2px 9px; border-radius:99px; font-size:12px; background:var(--panel); border:1px solid var(--line); }
+  .pill.ok { color:var(--ok); border-color:var(--ok); } .pill.bad { color:var(--bad); border-color:var(--bad); } .pill.warn { color:var(--warn); border-color:var(--warn); }
+  main { display:grid; grid-template-columns: 1.2fr 1fr; gap:12px; padding:12px; }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 12px; min-height:120px; }
+  h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); margin:0 0 8px; font-weight:600; }
+  #talk { height:58vh; overflow:auto; }
+  .line { margin:6px 0; } .who { font-weight:600; margin-right:6px; }
+  .player .who { color:var(--acc); } .torrent .who { color:var(--ok); }
+  .sys { color:var(--dim); font-size:12px; }
+  .lat { color:var(--dim); font-size:11px; margin-left:6px; }
+  ul { margin:0; padding-left:18px; } li { margin:2px 0; }
+  .src { color:var(--dim); font-size:11px; }
+  .withheld li { color:var(--warn); }
+  .controls { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  button { background:#262a31; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:5px 10px; cursor:pointer; font-size:13px; }
+  button:active { background:#30353e; }
+  #stats { font-variant-numeric: tabular-nums; }
+  [dir=auto] { unicode-bidi: plaintext; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Torrent</h1>
+  <span id="mic" class="pill">mic …</span>
+  <span id="mode" class="pill">…</span>
+  <span id="summon" class="pill">…</span>
+  <span id="fresh" class="pill">state …</span>
+  <span id="stats" class="pill">p95 —</span>
+</header>
+<main>
+  <section>
+    <h2>Conversation</h2>
+    <div id="talk"></div>
+    <div class="controls">
+      <button onmousedown="send('ptt_down')" onmouseup="send('ptt_up')">Hold to talk</button>
+      <button onclick="send('hands_free')">Hands-free on/off</button>
+      <button onclick="send('mute')">Mute Torrent</button>
+      <button onclick="send('summon')">Summon (dev flag)</button>
+      <button onclick="send('hint:recap')">Hint: recap</button>
+      <button onclick="send('hint:subtle')">Hint: subtle</button>
+      <button onclick="send('hint:clear')">Hint: clear</button>
+    </div>
+  </section>
+  <div style="display:grid; gap:12px; align-content:start">
+    <section><h2>What Torrent may use</h2><ul id="facts"></ul></section>
+    <section><h2>Player said they intended</h2><ul id="plans"></ul></section>
+    <section class="withheld"><h2>Withheld (spoiler-locked)</h2><ul id="withheld"></ul></section>
+    <section><h2>Live state (Stage 2 mod)</h2><div id="live" class="sys">No mod connected: using save files.</div></section>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const lat = [];
+function send(action){ fetch('/control', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({action})}); }
+function add(cls, who, text, extra){
+  const d = document.createElement('div'); d.className = 'line ' + cls;
+  if (who) { const w = document.createElement('span'); w.className='who'; w.textContent = who; d.appendChild(w); }
+  const t = document.createElement('span'); t.dir = 'auto'; t.textContent = text; d.appendChild(t);
+  if (extra) { const e = document.createElement('span'); e.className='lat'; e.textContent = extra; d.appendChild(e); }
+  $('talk').appendChild(d); $('talk').scrollTop = 1e9;
+}
+function list(el, items, fmt){ el.innerHTML=''; for (const i of items) { const li=document.createElement('li'); li.innerHTML = fmt(i); el.appendChild(li);} }
+const esc = (s) => String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+function p95(){ if(!lat.length) return '—'; const s=[...lat].sort((a,b)=>a-b); return s[Math.min(s.length-1, Math.floor(.95*(s.length-1)))].toFixed(2)+'s'; }
+const es = new EventSource('/events');
+es.onmessage = (m) => {
+  const e = JSON.parse(m.data), d = e.data || {};
+  switch (e.kind) {
+    case 'heard': add('player', 'You', d.text); break;
+    case 'said': if (d.text) { if (d.latency_s) lat.push(d.latency_s); add('torrent', 'Torrent', d.text, d.latency_s ? d.latency_s.toFixed(2)+'s' : ''); $('stats').textContent = 'p95 '+p95()+' · n='+lat.length; } break;
+    case 'interrupted': add('sys', '', '— interrupted, queued audio dropped'); break;
+    case 'tool': add('sys', '', `tool ${d.name}: ${d.output}`); break;
+    case 'tool_failed': add('sys', '', `tool ${d.name} refused: ${d.error}`); break;
+    case 'safe_check': add('sys', '', d.spoken ? `spoiler check passed (${d.check_ms} ms)` : `spoiler check BLOCKED ${JSON.stringify(d.blocked_terms)} → fallback line`); break;
+    case 'save_mismatch': add('sys', '', `save mismatch: mod ${d.mod} ≠ ${d.controller}. Live state ignored.`); break;
+    case 'reconnecting': case 'reconnected': case 'session.ended': case 'error': add('sys', '', `${e.kind} ${d.detail||''}`); break;
+    case 'context':
+      list($('facts'), d.facts, f => `${esc(f.text)} <span class="src">${esc(f.source)} · ${esc(f.evidence)}</span>`);
+      list($('plans'), d.intentions.length ? d.intentions : ['(none)'], esc);
+      list($('withheld'), d.withheld, esc);
+      $('fresh').textContent = `state: ${d.adapter} · ${d.freshness} · hint ${d.hint_level}`;
+      break;
+    case 'availability':
+      $('mic').textContent = d.open ? 'mic open' : 'mic closed';
+      $('mic').className = 'pill ' + (d.open ? 'ok' : (d.blocked ? 'bad' : ''));
+      $('mode').textContent = d.mode + (d.blocked ? ' · blocked: ' + d.blocked : '');
+      $('summon').textContent = d.summoned ? 'Torrent summoned' : 'Torrent away';
+      $('summon').className = 'pill ' + (d.summoned ? 'ok' : 'warn');
+      break;
+    case 'live': $('live').textContent = Object.entries(d).map(([k,v]) => `${k}: ${v}`).join(' · '); break;
+  }
+};
+</script>
+</body>
+</html>

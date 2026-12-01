@@ -1,0 +1,24 @@
+# secrets
+.env
+
+# local environment and run output
+.venv/
+*.egg-info/
+__pycache__/
+.pytest_cache/
+evals/results/
+evals/last-run.txt
+fixtures/
+logs/
+setup-report.txt
+task-log.txt
+.task.sh
+run.command
+.world
+.play-flags
+*.zip
+.DS_Store
+
+# mod build output
+mod/build/
+mod/.gradle/

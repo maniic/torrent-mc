@@ -1,0 +1,20 @@
+{
+	"schemaVersion": 1,
+	"id": "torrentlink",
+	"version": "${version}",
+	"name": "TorrentLink",
+	"description": "Read-only bridge from the game to the Torrent voice companion (EESI). Sends what the player can observe to 127.0.0.1:8765.",
+	"authors": ["Abdullah"],
+	"license": "CC0-1.0",
+	"icon": "assets/torrentlink/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": ["dev.abdullah.torrentlink.TorrentLinkClient"]
+	},
+	"depends": {
+		"fabricloader": ">=0.19.3",
+		"minecraft": "~26.2",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
