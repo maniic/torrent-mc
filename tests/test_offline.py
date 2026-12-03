@@ -89,3 +89,45 @@ def test_missing_files_are_unknown_not_false(tmp_path):
     snap = read_snapshot(world)
     assert snap.validity["level"].startswith("missing")
     assert snap.position is None and snap.riding_torrent is None
+
+
+def test_last_seen_and_away(tmp_path):
+    store = SaveStore("w:3", root=tmp_path)
+    assert store.away_seconds() is None
+    store.count_session()
+    away = SaveStore("w:3", root=tmp_path).away_seconds()
+    assert away is not None and away < 5
+
+
+def test_return_cue_wording():
+    from torrent.knowledge import describe_gap, return_cue
+
+    assert describe_gap(20 * 60) == "about 20 minutes"
+    assert describe_gap(5 * 3600) == "about 5 hours"
+    assert describe_gap(3 * 86400) == "about 3 days"
+    assert "not done yet: build a base" in return_cue(3 * 86400, ["you found diamonds"], ["build a base"])
+
+
+def test_reconnect_loop_restarts_until_clean_close(tmp_path, monkeypatch, worlds):
+    import asyncio
+
+    import torrent.controller as ct
+
+    monkeypatch.setattr(ct, "DATA_DIR", tmp_path)
+    monkeypatch.setattr("torrent.store.DATA_DIR", tmp_path)
+    monkeypatch.setenv("EESI_API_KEY", "sk-eesi-test")
+    c = ct.TorrentController(worlds["fresh-start"], languages=["en"], voice="Atlas", safe_mode=False,
+                             hands_free=False, summoned=True, echo="auto", log_content=False, port=0)
+    reasons = iter(["connection_lost", "connection_lost", "closed"])
+    seen = []
+
+    async def one(_nur):
+        seen.append(c.restarts)
+        return next(reasons)
+
+    async def no_wait():
+        return None
+
+    c._one_session, c._wait_for_network = one, no_wait
+    asyncio.run(c.run())
+    assert seen == [0, 1, 2]

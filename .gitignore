@@ -22,3 +22,5 @@ run.command
 # mod build output
 mod/build/
 mod/.gradle/
+demo/out/
+demo/take*/

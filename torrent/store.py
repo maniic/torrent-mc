@@ -76,7 +76,16 @@ class SaveStore:
 
     def count_session(self) -> None:
         self.data["sessions"] = self.data.get("sessions", 0) + 1
+        self.touch()
+
+    def touch(self) -> None:
+        """Remember when Torrent last talked with this rider in this world."""
+        self.data["last_seen"] = time.time()
         self._write()
+
+    def away_seconds(self) -> float | None:
+        last = self.data.get("last_seen")
+        return None if last is None else max(0.0, time.time() - last)
 
     def erase(self) -> None:
         if self.path.exists():

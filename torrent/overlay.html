@@ -85,6 +85,8 @@ es.onmessage = (m) => {
     case 'safe_check': add('sys', '', d.spoken ? `spoiler check passed (${d.check_ms} ms)` : `spoiler check BLOCKED ${JSON.stringify(d.blocked_terms)} → fallback line`); break;
     case 'save_mismatch': add('sys', '', `save mismatch: mod ${d.mod} ≠ ${d.controller}. Live state ignored.`); break;
     case 'reconnecting': case 'reconnected': case 'session.ended': case 'error': add('sys', '', `${e.kind} ${d.detail||''}`); break;
+    case 'restarting': add('sys', '', `connection lost (${d.reason}); new session when the network is back`); break;
+    case 'welcome_back': add('sys', '', `rider back after ${Math.round(d.away_s/60)} min: offering a recap`); break;
     case 'context':
       list($('facts'), d.facts, f => `${esc(f.text)} <span class="src">${esc(f.source)} · ${esc(f.evidence)}</span>`);
       list($('plans'), d.intentions.length ? d.intentions : ['(none)'], esc);

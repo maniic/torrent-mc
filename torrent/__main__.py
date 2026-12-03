@@ -111,6 +111,7 @@ async def _play(args: argparse.Namespace) -> None:
         log_content=args.log_content,
         port=args.port,
         turn_taking=args.turn_taking,
+        return_after_s=args.return_after * 60,
     )
     runner = await serve(controller, args.port)
     url = f"http://127.0.0.1:{args.port}/"
@@ -159,6 +160,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--start-away", action="store_true", help="Torrent starts unsummoned (Ctrl+Option+S)")
     p.add_argument("--log-content", action="store_true", help="keep words in the log file (off by default)")
     p.add_argument("--port", type=int, default=8765)
+    p.add_argument("--return-after", type=float, default=15, help="minutes away before Torrent offers a welcome-back recap")
     p.add_argument("--turn-taking", choices=["natural", "app"], default="natural", help="natural is faster; app makes tools most reliable")
     p.add_argument("--no-overlay", action="store_true")
     p.set_defaults(fn=lambda a: asyncio.run(_play(a)))

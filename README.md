@@ -5,6 +5,8 @@ Torrent is your horse, and you can talk to him. Ride back into a world after a w
 last were, how far you've ridden together, and plans you told him about (always labelled as plans, never as done).
 Ask what to do next and you get one hint, without spoilers. Talk over him and he stops. Switch to Arabic and he follows.
 
+<!-- DEMO -->
+
 Voice runs on [EESI](https://eesi.ai)'s Nur model through the [EESI Python SDK](https://github.com/eesi-ai/eesi-sdk-python).
 This is an early prototype for testing, not a finished mod.
 
@@ -71,6 +73,9 @@ The first time, macOS asks to let **Terminal** use the **microphone**. Click All
 - He only talks while you're **riding him or within 12 blocks** of him, and he goes quiet in combat.
 - If the mod can't reach Torrent, you'll see "Torrent is unavailable" above your hotbar: start `play.command`.
 
+**Coming back after a while:** if you've been away 15 minutes or more (change it with `--return-after <minutes>`),
+Torrent greets you with a short recap of where you left off and any plan you told him, without you asking.
+
 **Things to try**
 - *"Where did we leave off?"*
 - *"What should I do next?"* Then *"give me a clearer hint"* or *"just a nudge"*.
@@ -105,7 +110,7 @@ To pick a specific world, write its folder path into a file named `.world`.
 | Problem | Fix |
 |---|---|
 | "CERTIFICATE_VERIFY_FAILED" | Use `play.command` (it sets this up), or run "Install Certificates.command" in your Python folder in Applications. |
-| He stops responding, the log shows `reconnecting` and `connection_lost` | Your internet dropped. Close the Terminal window and start `play.command` again. |
+| He goes quiet and the overlay says "connection lost" | Your internet dropped. Torrent starts a new session by himself once the network is back (no second greeting); his memory of the world carries over. |
 | No sound, or he can't hear you after plugging in headphones | Connect headphones before starting `play.command`. Changing audio devices mid-session isn't handled yet. |
 | "Torrent not summoned" in the overlay | Ride your horse named Torrent, or stand within 12 blocks of him. |
 | Hotkeys outside the game don't work | Grant Terminal **Input Monitoring** in System Settings > Privacy & Security. The in-game keys don't need this. |
@@ -138,6 +143,18 @@ TorrentLink mod, 2/s ─┘   who's talking,    └─ live block (position, bio
 - **Spoilers** (`torrent/knowledge.py`): fortresses, strongholds, the dragon, ancient debris, End cities and diamond depth each unlock only with the advancement that proves you found them. Locked topics are never sent to EESI.
 - **Memory**: per world and player, so two worlds never share memories.
 
+## Recording the demo
+
+The demo video is made from real EESI sessions, with no microphone, game or person needed:
+
+```bash
+python demo/record_demo.py                                   # two scripted sessions -> demo/out/
+python demo/render/render.py demo/out docs/torrent-demo.mp4  # needs ffmpeg + Playwright (Chromium)
+```
+
+A scripted rider (EESI text to speech) talks to Torrent in real time in a test world. The recorder keeps both voices
+and every event; the renderer draws the conversation like Torrent's overlay and shortens long silences.
+
 ## For developers
 
 ```bash
@@ -148,7 +165,8 @@ python evals/run_evals.py           # 6 scripted conversations against live EESI
 
 ## Known limitations
 
-- An internet drop ends the session; restart `play.command`. Automatic reconnect is planned.
+- After an internet drop, anything said in the conversation that was cut off may not be remembered: the SDK learns at the end of a session, and that step needs the network.
 - Changing audio devices mid-session can break audio.
 - `--safe` uses an internal SDK call for word-for-word speech, and turns Torrent's tools off.
 - `torrent/sdk_patches.py` works around an EESI SDK 0.4 bug where memory extraction could crash and nothing was learned.
+- Like any language model, Torrent can occasionally phrase things loosely. Verified progress, plans and spoiler locks are kept apart in what he's given, and `--safe` checks every reply before it's spoken.

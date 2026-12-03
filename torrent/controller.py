@@ -19,7 +19,7 @@ from eesi import _protocol as wire  # force_message: verbatim lines (no public w
 
 from .character import make_torrent
 from .contracts import GameSnapshot, LogEntry
-from .knowledge import build_context, check_reply, freshness_note
+from .knowledge import build_context, check_reply, freshness_note, return_cue
 from .save_files import read_snapshot, save_mtime
 from .store import DATA_DIR, SaveStore
 
@@ -41,8 +41,10 @@ class TorrentController:
         log_content: bool,
         port: int,
         turn_taking: str = "natural",
+        return_after_s: float = 15 * 60,
     ) -> None:
         self.turn_taking = turn_taking
+        self.return_after_s = return_after_s
         self.world = world
         self.languages = languages
         self.voice = voice
@@ -64,6 +66,7 @@ class TorrentController:
         self.session: Any = None
         self.audio: Any = None
         self.turn = 0
+        self.restarts = 0
         self.session_id = uuid.uuid4().hex[:12]
         self.subscribers: list[asyncio.Queue] = []
         self.history: list[tuple[str, str]] = []
@@ -243,38 +246,91 @@ class TorrentController:
     # ── the session ───────────────────────────────────────────────────
 
     async def run(self) -> None:
+        """Keep Torrent available: if the connection is lost (Wi-Fi drop, laptop sleep), wait for
+        the network and start a new session. Memory is per save, so he picks up where he was."""
         async with NurClient() as nur:
-            self.audio = nur.audio.local(echo=self.echo)  # type: ignore[arg-type]
-            torrent = make_torrent(
-                nur,
-                store=self.store,
-                languages=self.languages,
-                voice=self.voice,
-                memory_dir=DATA_DIR / "memory",
-                safe_mode=self.safe_mode,
-                turn_taking=self.turn_taking,
-            )
-            await self.push_progress(force=True)
-            trace = DATA_DIR / "traces" / f"{self.session_id}.jsonl"
-            trace.parent.mkdir(parents=True, exist_ok=True)
-            session = torrent.connect(
-                self.snapshot.save_id,  # memories are per save + player (proposal section 5)
-                player_name="rider",
-                audio=self.audio,
-                trace=str(trace),
-            )
+            attempt = 0
+            while True:
+                reason = await self._one_session(nur)
+                self.session = None
+                if reason not in ("connection_lost", "error", "timeout", "idle_timeout"):
+                    return
+                attempt += 1
+                self.restarts = attempt
+                self.emit("restarting", reason=reason, attempt=attempt)
+                print(f"[torrent] session ended ({reason}); reconnecting when the network is back...", flush=True)
+                await self._wait_for_network()
+                self.session_id = uuid.uuid4().hex[:12]
+
+    async def _wait_for_network(self) -> None:
+        import socket
+
+        loop = asyncio.get_running_loop()
+        while True:
+            try:
+                await loop.getaddrinfo("api.eesi.ai", 443)
+                return
+            except (socket.gaierror, OSError):
+                await asyncio.sleep(3)
+
+    async def _one_session(self, nur: NurClient) -> str:
+        # A fresh audio device each session picks up the current default (e.g. AirPods connected mid-game).
+        self.audio = nur.audio.local(echo=self.echo)  # type: ignore[arg-type]
+        torrent = make_torrent(
+            nur,
+            store=self.store,
+            languages=self.languages,
+            voice=self.voice,
+            memory_dir=DATA_DIR / "memory",
+            safe_mode=self.safe_mode,
+            turn_taking=self.turn_taking,
+        )
+        trace = DATA_DIR / "traces" / f"{self.session_id}.jsonl"
+        trace.parent.mkdir(parents=True, exist_ok=True)
+        ended: dict[str, str] = {"reason": "closed"}
+        away = self.store.away_seconds()
+        welcome_back = (
+            not self.restarts
+            and self.store.has_history
+            and away is not None
+            and away >= self.return_after_s
+        )
+        session = torrent.connect(
+            self.snapshot.save_id,  # memories are per save + player (proposal section 5)
+            player_name="rider",
+            audio=self.audio,
+            trace=str(trace),
+            # No second "hello" after a network drop; a returning rider gets a welcome-back recap instead.
+            greeting=False if (self.restarts or welcome_back) else None,
+        )
+        try:
             async with session:
                 self.session = session
                 self.store.count_session()
+                self.has_history = True
+                session.on("session.ended", lambda e: ended.update(reason=str(getattr(e, "reason", "") or "closed")))
                 await self.apply_availability()
                 await self.push_progress(force=True)
                 self._wire_events(nur, torrent, session)
-                tasks = [asyncio.create_task(self.watch_saves())]
+                if welcome_back and away is not None:
+                    self.emit("welcome_back", away_s=round(away))
+                    pkg = self.context_package()
+                    await session.cue(return_cue(away, pkg.recap, [f.text for f in pkg.intentions]))
+                watcher = asyncio.create_task(self.watch_saves())
                 try:
                     await session.run()
                 finally:
-                    for t in tasks:
-                        t.cancel()
+                    watcher.cancel()
+                    self.store.touch()
+        except Exception as error:  # could not connect at all (e.g. no network yet)
+            self.emit("error", detail=repr(error))
+            return "connection_lost"
+        finally:
+            try:
+                self.audio.close()
+            except Exception:
+                pass
+        return ended["reason"]
 
     def _wire_events(self, nur: NurClient, torrent: Any, session: Any) -> None:
         @session.on("transcript.final")
@@ -307,5 +363,5 @@ class TorrentController:
         def recalled(event: Any) -> None:
             self.emit("memory", records=[getattr(r, "text", str(r)) for r in event.records])
 
-        for kind in ("reconnecting", "reconnected", "session.ended", "error"):
+        for kind in ("reconnecting", "reconnected", "error"):
             session.on(kind, lambda event, k=kind: self.emit(k, detail=str(getattr(event, "reason", "") or getattr(event, "message", ""))))

@@ -170,3 +170,31 @@ def freshness_note(snap: GameSnapshot) -> str:
         return "live"
     minutes = round(age / 60)
     return f"from the last save, about {minutes} minutes ago" if minutes else "from a save moments ago"
+
+
+def describe_gap(seconds: float) -> str:
+    minutes = seconds / 60
+    if minutes < 90:
+        return f"about {max(1, round(minutes))} minutes"
+    hours = minutes / 60
+    if hours < 36:
+        return f"about {round(hours)} hours"
+    return f"about {round(hours / 24)} days"
+
+
+def return_cue(away_seconds: float, recap: list[str] | None = None, plans: list[str] | None = None) -> str:
+    """What Torrent is told when a rider comes back after time away (proposal: the return moment).
+
+    The recap and plans are spelled out so the welcome-back line can't drift into things that
+    never happened (a plan to go somewhere is not a visit there).
+    """
+    done = "; ".join((recap or [])[:2]) or "nothing recorded yet"
+    said = "; ".join(plans or []) or "none"
+    return (
+        f"The rider has just come back after {describe_gap(away_seconds)} away. "
+        "Welcome them back in a few words and recap where you left off, using only these facts. "
+        f"Most recent verified progress: {done}. "
+        f"Plans they mentioned, not done yet: {said}. "
+        "Say plans as plans (\"you said you meant to...\"); never say they visited, reached, explored or built "
+        "anything that is not in the verified progress. Two or three short sentences, then wait."
+    )
