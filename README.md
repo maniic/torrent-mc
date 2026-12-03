@@ -5,7 +5,11 @@ Torrent is your horse, and you can talk to him. Ride back into a world after a w
 last were, how far you've ridden together, and plans you told him about (always labelled as plans, never as done).
 Ask what to do next and you get one hint, without spoilers. Talk over him and he stops. Switch to Arabic and he follows.
 
-<!-- DEMO -->
+https://github.com/user-attachments/assets/1773facb-d087-414f-93a9-2c1dd8ceeed8
+
+*Real EESI sessions with a scripted rider voice (1:35, sound on): a recap from the save file, a plan remembered across
+sessions, a spoiler refused, a welcome-back recap three days later, an interruption, and a question in Arabic.
+Also at [`docs/torrent-demo.mp4`](docs/torrent-demo.mp4).*
 
 Voice runs on [EESI](https://eesi.ai)'s Nur model through the [EESI Python SDK](https://github.com/eesi-ai/eesi-sdk-python).
 This is an early prototype for testing, not a finished mod.
